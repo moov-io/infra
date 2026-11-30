@@ -8,6 +8,9 @@ sqlvet_version=v1.1.5
 # Additional flags for the golangci-lint run command (set by callers)
 GOLANGCI_FLAGS="${GOLANGCI_FLAGS:-}"
 
+# golangci-lint run timeout (for example 7m on slower runners)
+GOLANGCI_TIMEOUT="${GOLANGCI_TIMEOUT:-5m}"
+
 # Set these to any non-blank value to disable the linter
 disable_golangci=""
 if [[ "$SKIP_GOLANGCI" != "" ]];
@@ -449,7 +452,7 @@ if [[ "$OS_NAME" != "windows" ]]; then
         # If the project has a committed .golangci.yml, use it directly and skip
         # dynamic config generation — the file controls all linter settings.
         if [[ -f ".golangci.yml" ]]; then
-            ./bin/golangci-lint $GOLANGCI_FLAGS run $GOLANGCI_FIX_FLAG --verbose --timeout=5m $GOLANGCI_TAGS
+            ./bin/golangci-lint $GOLANGCI_FLAGS run $GOLANGCI_FIX_FLAG --verbose --timeout="$GOLANGCI_TIMEOUT" $GOLANGCI_TAGS
         else
         # Build the linters list
         # TODO(adam): re-add unused when they fix some bugs
@@ -587,7 +590,7 @@ EOF
         path: '^(main\.go|cmd/|docs/|examples/|scripts/)'
 EOF
 
-        ./bin/golangci-lint $GOLANGCI_FLAGS run --config="$configFilepath" $GOLANGCI_FIX_FLAG $GOLANGCI_ENABLE_FLAG $GOLANGCI_DISABLE_FLAG --verbose --timeout=5m $GOLANGCI_TAGS
+        ./bin/golangci-lint $GOLANGCI_FLAGS run --config="$configFilepath" $GOLANGCI_FIX_FLAG $GOLANGCI_ENABLE_FLAG $GOLANGCI_DISABLE_FLAG --verbose --timeout="$GOLANGCI_TIMEOUT" $GOLANGCI_TAGS
 
         # Cleanup generated config
         rm -f "$configFilepath"
