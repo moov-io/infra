@@ -1,10 +1,10 @@
-FROM golang:1.27-alpine as builder
-RUN apk add -U git
+FROM golang:1.27-alpine AS builder
+RUN apk add -U git ca-certificates
 WORKDIR /go/src/github.com/moov-io/fsftp/
 ENV CGO_ENABLED=0
+COPY go.mod go.sum ./
+RUN go mod download
 COPY main.go main.go
-RUN go mod init github.com/moov-io/fsftp
-RUN go get -u ./...
 RUN go build -o /go/bin/fsftp main.go
 
 FROM scratch

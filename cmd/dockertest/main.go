@@ -2,15 +2,15 @@
 // Use of this source code is governed by an Apache License
 // license that can be found in the LICENSE file.
 
-// dockertest is a quick cli tool used to test docker image building in relative directories
+// dockertest is an internal tool that tests Docker image builds in this repository.
 //
 // This tool looks for a directory called images/ which has directories (one for each image)
 // inside. Then each docker image is expected to have a GNU makefile that supports 'make docker'.
 //
 // Builds are ran concurrently to each other and errors are reported to stdout.
 //
-// dockertest is not a stable tool. Please contact Moov developers if you intend to use this tool,
-// otherwise we might change the tool (or remove it) without notice.
+// dockertest is an internal tool for moov-io/infra. It is not a stable interface.
+// Moov may change or remove this tool without notice.
 package main
 
 import (
@@ -33,14 +33,13 @@ func main() {
 	flag.Parse()
 
 	if !dockerEnabled() {
-		log.Printf("Docker is not enabled on %s, quitting...", runtime.GOOS)
+		log.Printf("SKIPPED: Docker is not available on %s", runtime.GOOS)
 		return
 	}
 
-	// Verify we are in the root of infra/
-	parent, _ := os.Getwd()
-	if dir := filepath.Base(parent); dir != "infra" || parent == "" {
-		log.Fatalf("ERROR: unknown directory 'dockertest' is ran from: %s", dir)
+	parent, err := os.Getwd()
+	if err != nil {
+		log.Fatalf("ERROR: cannot read the working directory: %v", err)
 	}
 	parent = filepath.Join(parent, "images")
 
