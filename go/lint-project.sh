@@ -25,12 +25,17 @@ MODNAME=$(go list .)
 GOPKGS=($(go list ./...))
 GOFILES=($(find . -type f -not -path "./nginx/*" -name '*.go' -not -name '*.pb.go' | grep -v client | grep -v vendor))
 
-# Print (and capture) the host's Go version
-GO_VERSION=$(go version | grep -Eo '[0-9]\.[0-9]+\.?[0-9]?')
+# Print (and capture) the host's Go version.
+# go env GOVERSION keeps the full patch (for example 1.27.13).
+# The previous grep pattern truncated two-digit patch versions.
+GO_VERSION=$(go env GOVERSION 2>/dev/null | sed 's/^go//')
+if [[ -z "$GO_VERSION" ]]; then
+    GO_VERSION=$(go version | awk '{print $3}' | sed 's/^go//')
+fi
 echo "Detected Go version $GO_VERSION"
 
-# Set OS_NAME if it's empty (local dev)
-OS_NAME=$TRAVIS_OS_NAME
+# Set OS_NAME if it's empty (local dev). Do not read TRAVIS_OS_NAME.
+OS_NAME="${OS_NAME:-}"
 UNAME=$(uname -s | tr [:upper:] [:lower:])
 if [[ "$OS_NAME" == "" ]]; then
     if [[ "$UNAME" == "darwin" ]]; then
@@ -39,6 +44,49 @@ if [[ "$OS_NAME" == "" ]]; then
         export OS_NAME=linux
     fi
 fi
+
+
+# Look up a binary that `go install` may have placed in GOBIN or GOPATH/bin.
+# Prints the path to stdout when the binary is found.
+find_go_tool() {
+    local name="$1"
+    if command -v "$name" > /dev/null 2>&1; then
+        command -v "$name"
+        return 0
+    fi
+    local gobin
+    gobin="$(go env GOBIN 2>/dev/null || true)"
+    if [[ -n "$gobin" && -x "$gobin/$name" ]]; then
+        echo "$gobin/$name"
+        return 0
+    fi
+    local gopath
+    gopath="$(go env GOPATH 2>/dev/null || true)"
+    if [[ -n "$gopath" && -x "$gopath/bin/$name" ]]; then
+        echo "$gopath/bin/$name"
+        return 0
+    fi
+    local p
+    for p in /home/runner/go/bin /home/actions/bin; do
+        if [[ -x "$p/$name" ]]; then
+            echo "$p/$name"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Warn when a requested optional tool is missing.
+# Exit 1 only when STRICT_TOOLS=yes. The default is to continue.
+warn_missing_tool() {
+    local name="$1"
+    echo "WARNING: cannot find $name after install. The $name check did not run."
+    echo "WARNING: add $(go env GOPATH)/bin to PATH, or set STRICT_TOOLS=yes to fail when this tool is missing."
+    if [[ "$STRICT_TOOLS" == "yes" ]]; then
+        echo "ERROR: STRICT_TOOLS=yes requires $name"
+        exit 1
+    fi
+}
 
 if [[ "$SKIP_LINTERS" != "" ]]; then
     echo "SKIPPING linters for $OS_NAME"
@@ -219,24 +267,8 @@ if [[ "$run_govulncheck" == "true" ]]; then
     # Install the latest govulncheck release
     go install golang.org/x/vuln/cmd/govulncheck@latest
 
-    # Find govulncheck
-    bin=""
-    if command -v govulncheck > /dev/null 2>&1;
-    then
-        bin=$(command -v govulncheck)
-    fi
-    # Public Github runners path
-    actions_path="/home/runner/go/bin/govulncheck"
-    if [[ -f "$actions_path" ]];
-    then
-        bin="$actions_path"
-    fi
-    # Moov hosted runner paths
-    actions_path="/home/actions/bin/govulncheck"
-    if [[ -f "$actions_path" ]];
-    then
-        bin="$actions_path"
-    fi
+    # Find govulncheck (PATH, GOBIN, GOPATH/bin, then known runner paths)
+    bin=$(find_go_tool govulncheck || true)
 
     # Run govulncheck
     if [[ "$bin" != "" ]];
@@ -244,7 +276,7 @@ if [[ "$run_govulncheck" == "true" ]]; then
         "$bin" -test ./...
         echo "FINISHED govulncheck check"
     else
-        echo "Can't find govulncheck..."
+        warn_missing_tool govulncheck
     fi
 fi
 
@@ -289,24 +321,8 @@ if [[ "$run_xmlencoderclose" == "true" ]]; then
     # Install xmlencoderclose
     go install github.com/adamdecaf/xmlencoderclose@latest
 
-    # Find the linter
-    bin=""
-    if command -v xmlencoderclose > /dev/null 2>&1;
-    then
-        bin=$(command -v xmlencoderclose)
-    fi
-    # Public Github runners path
-    actions_path="/home/runner/go/bin/xmlencoderclose"
-    if [[ -f "$actions_path" ]];
-    then
-        bin="$actions_path"
-    fi
-    # Moov hosted runner paths
-    actions_path="/home/actions/bin/xmlencoderclose"
-    if [[ -f "$actions_path" ]];
-    then
-        bin="$actions_path"
-    fi
+    # Find xmlencoderclose (PATH, GOBIN, GOPATH/bin, then known runner paths)
+    bin=$(find_go_tool xmlencoderclose || true)
 
     # Run xmlencoderclose
     if [[ "$bin" != "" ]];
@@ -314,7 +330,7 @@ if [[ "$run_xmlencoderclose" == "true" ]]; then
         "$bin" -test ./...
         echo "FINISHED xmlencoderclose check"
     else
-        echo "Can't find xmlencoderclose..."
+        warn_missing_tool xmlencoderclose
     fi
 fi
 
@@ -338,26 +354,8 @@ then
     # Install nilaway
     go install go.uber.org/nilaway/cmd/nilaway@latest
 
-    # Find nilaway on PATH
-    bin=""
-    if command -v nilaway > /dev/null 2>&1;
-    then
-        bin=$(command -v nilaway)
-    fi
-
-    # Public Github runners path
-    actions_path="/home/runner/go/bin/nilaway"
-    if [[ -f "$actions_path" ]];
-    then
-        bin="$actions_path"
-    fi
-
-    # Moov hosted runner paths
-    actions_path="/home/actions/bin/nilaway"
-    if [[ -f "$actions_path" ]];
-    then
-        bin="$actions_path"
-    fi
+    # Find nilaway (PATH, GOBIN, GOPATH/bin, then known runner paths)
+    bin=$(find_go_tool nilaway || true)
 
     nilaway_memory_limit="7168MiB"
     if [[ "$NILAWAY_MEMORY_LIMIT" != "" ]]; then
@@ -369,12 +367,15 @@ then
         nilaway_packages="$NILAWAY_PACKAGES"
     fi
 
-    # Run nilaway
+    # Run nilaway. Use the shell builtin `time` (env assignment after `time`)
+    # so the check does not fail when /usr/bin/time is not installed.
     if [[ "$bin" != "" ]];
     then
         echo "Running nilaway with GOMEMLIMIT=""$nilaway_memory_limit"" in ""$nilaway_packages"
-        GOMEMLIMIT="$nilaway_memory_limit" time "$bin" -test=false "$nilaway_packages"
+        time GOMEMLIMIT="$nilaway_memory_limit" "$bin" -test=false "$nilaway_packages"
         echo "FINISHED nilaway check"
+    else
+        warn_missing_tool nilaway
     fi
 fi
 
@@ -685,7 +686,7 @@ if [[ "$OS_NAME" != "windows" ]]; then
                 coverage=$(go tool cover -func="$dir"/coverage.txt | grep total | grep -Eo '[0-9]+\.[0-9]+')
                 if [[ "$coverage" > "0.0" ]];
                 then
-                    coveredStatements=$(echo "$coveredStatements" + "$coverage" | bc)
+                    coveredStatements=$(awk -v a="$coveredStatements" -v b="$coverage" 'BEGIN { print a+b }')
                     maximumCoverage=$((maximumCoverage+100))
                 fi
             done
@@ -721,10 +722,21 @@ if [[ "$COVER_THRESHOLD" != "" && "$COVER_THRESHOLD" != "disabled" ]]; then
         maximumCoverage=100
     fi
 
-    avgCoverage=$(printf "%.1f" $(echo "($coveredStatements / $maximumCoverage)*100" | bc -l))
+    if [[ -z "$coveredStatements" ]]; then
+        echo "ERROR: could not read statement coverage"
+        exit 1
+    fi
+    # Guard a zero denominator. Without this, a missing coverage file left
+    # maximumCoverage at 0 and the old `bc` comparison failed open.
+    if awk -v max="$maximumCoverage" 'BEGIN { exit (max+0 <= 0) ? 0 : 1 }'; then
+        echo "ERROR: maximum coverage is 0, cannot compute statement coverage"
+        exit 1
+    fi
+
+    avgCoverage=$(awk -v covered="$coveredStatements" -v max="$maximumCoverage" 'BEGIN { printf "%.1f", (covered / max)*100 }')
     echo "Project has $avgCoverage% statement coverage."
 
-    if (( $(echo "$avgCoverage < $COVER_THRESHOLD" | bc -l) )); then
+    if awk -v avg="$avgCoverage" -v thr="$COVER_THRESHOLD" 'BEGIN { exit (avg+0 < thr+0) ? 0 : 1 }'; then
         echo "ERROR: statement coverage is not sufficient, $COVER_THRESHOLD% is required"
         exit 1
     else
