@@ -4,10 +4,7 @@ PLATFORM=$(shell uname -s | tr '[:upper:]' '[:lower:]')
 check:
 	EXPERIMENTAL=betterleaks,nilaway,shuffle,xmlencoderclose \
 	COVER_THRESHOLD=25.0 \
-	GOCYCLO_LIMIT=15 \
 	GOTEST_PARALLEL=8 \
-	GOLANGCI_LINTERS="lll" \
-	DISABLED_GOLANGCI_LINTERS="lll" \
 	GOLANGCI_SKIP_DIR="./not-exist/" \
 	GOLANGCI_SKIP_FILES="not_found.go" \
 	./go/lint-project.sh
