@@ -1,6 +1,7 @@
 {
   "extends": [
-    "config:base"
+    "config:base",
+    "customManagers:dockerfileVersions"
   ],
   "groupName": "all",
   "packageRules": [
@@ -30,7 +31,32 @@
       ],
       "groupName": "docker major",
       "automerge": false
+    },
+    {
+      "description": "Look up Debian packages in the tarsnap image against Debian Trixie",
+      "matchFileNames": [
+        "images/tarsnap/Dockerfile"
+      ],
+      "matchDatasources": [
+        "deb"
+      ],
+      "registryUrls": [
+        "https://deb.debian.org/debian?suite=trixie&components=main,contrib,non-free&binaryArch=amd64"
+      ]
+    },
+    {
+      "description": "Read tarsnap package versions from the Trixie index on pkg.tarsnap.com",
+      "matchDatasources": [
+        "custom.tarsnap-deb"
+      ],
+      "extractVersion": "tarsnap_(?<version>\\d+\\.\\d+\\.\\d+-\\d+)_amd64\\.deb$"
     }
   ],
-  "platformAutomerge": true
+  "platformAutomerge": true,
+  "customDatasources": {
+    "tarsnap-deb": {
+      "defaultRegistryUrlTemplate": "https://pkg.tarsnap.com/deb/trixie/",
+      "format": "html"
+    }
+  }
 }
