@@ -98,10 +98,11 @@ Add these names to `EXPERIMENTAL` (comma-separated) to opt in:
 
 The script may create or leave these paths in the caller repository:
 
-- `./bin/` (downloaded tools, including `golangci-lint`)
+- `./bin/` (downloaded tools, including `golangci-lint` and `sqlvet`)
 - `coverage.txt`
-- `.golangci-lint-generated.yml` (removed after a successful golangci-lint run; it can remain if the run stops early)
 - `cpu.out` and `mem.out` when `PROFILE_GOTEST=yes`
+
+On exit, including after a failed run, the script removes `.golangci-lint-generated.yml` and `sqlvet.tar.gz` when it writes these files, including files left by an earlier run. It removes an extracted `./sqlvet` binary when this run created it. `./bin/sqlvet` is kept. Profiling test binaries are compiled with `go test -o` into a temporary directory and removed on exit, so pre-existing `*.test` files are left alone. Coverage files, profile output, and `./bin` tools are kept.
 
 Add these entries to `.gitignore` when they are not already ignored:
 
