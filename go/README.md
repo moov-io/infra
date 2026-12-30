@@ -30,11 +30,23 @@ Add these names to `EXPERIMENTAL` (comma-separated) to opt in:
 - `betterleaks` (or `gitleaks`): run betterleaks when the module is not under `github.com/moov-io`.
 - `nilaway`
 - `xmlencoderclose`
-- `sqlvet`
+- `sqlvet`: Check raw SQL queries with [sqlvet](https://github.com/houqp/sqlvet). See [sqlvet requirements](#sqlvet-requirements).
 - `shuffle`: add `-test.shuffle=on` to `go test` when `GOTEST_FLAGS` is empty.
 - `parallel`: add `-parallel` to `go test` when `GOTEST_FLAGS` is empty. The default count is 8, or `GOTEST_PARALLEL` when that variable is set.
 
 `gitleaks` remains accepted as an alias for `betterleaks`.
+
+#### sqlvet requirements
+
+`EXPERIMENTAL=sqlvet` builds a fixed upstream commit after sqlvet v1.2.0 and installs it as `./bin/sqlvet`. It runs on Linux and macOS and is skipped on Windows.
+
+- Use Go 1.26 or later. Also use a Go version that can read the code in your project.
+- Install a C compiler, such as gcc or clang. On macOS, install the Xcode Command Line Tools. The script enables cgo for the installation of sqlvet.
+- The project must use Go modules. sqlvet checks SQL queries that are reachable from the `main` and `init` functions in `main` packages. It does not check test files or unreachable code.
+- To validate table names and column names, create `sqlvet.toml` in the project root and set `schema_path` to a PostgreSQL schema file, for example `schema_path = "schema.sql"`. Without this file, sqlvet does not validate tables and columns.
+- Add a `sqlvet: ignore` comment to ignore findings on a line.
+
+If the installation fails or sqlvet finds an error, the script fails.
 
 ### Versions
 

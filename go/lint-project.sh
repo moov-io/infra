@@ -3,7 +3,8 @@ set -e
 
 betterleaks_version="${BETTERLEAKS_VERSION:-1.10.1}"
 golangci_version="${GOLANGCI_LINT_VERSION:-latest}"
-sqlvet_version=v1.1.5
+# Released sqlvet binaries fail on current Go. Use a fixed upstream commit.
+sqlvet_version=v1.2.1-0.20261130082034-0bcecda116e5
 
 # Additional flags for the golangci-lint run command (set by callers)
 GOLANGCI_FLAGS="${GOLANGCI_FLAGS:-}"
@@ -289,14 +290,12 @@ if [[ "$SKIP_LINTERS" != "" ]]; then
     run_sqlvet=false
 fi
 if [[ "$run_sqlvet" == "true" ]]; then
-    # Download only on linux or macOS
+    # Build sqlvet on all platforms except Windows.
     if [[ "$OS_NAME" != "windows" ]]; then
-        if [[ "$OS_NAME" == "linux" ]]; then wget -q -O sqlvet.tar.gz https://github.com/houqp/sqlvet/releases/download/"$sqlvet_version"/sqlvet-"$sqlvet_version"-linux-amd64.tar.gz; fi
-        if [[ "$OS_NAME" == "osx" ]]; then wget -q -O sqlvet.tar.gz https://github.com/houqp/sqlvet/releases/download/"$sqlvet_version"/sqlvet-"$sqlvet_version"-darwin-amd64.tar.gz; fi
-        tar xf sqlvet.tar.gz sqlvet
-        mv sqlvet ./bin/sqlvet
+        # sqlvet needs cgo. Build for the host, even when GOOS or GOARCH is set.
+        GOBIN="$PWD/bin" GOOS= GOARCH= CGO_ENABLED=1 go install github.com/houqp/sqlvet@"$sqlvet_version"
 
-        echo "sqlvet version: "$(./bin/sqlvet --version)
+        echo "sqlvet version: $sqlvet_version"
         ./bin/sqlvet .
         echo "FINISHED sqlvet check"
     else
