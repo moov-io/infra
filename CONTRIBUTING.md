@@ -22,6 +22,30 @@ We use GitHub to manage reviews of pull requests.
   in a Github issue. This will avoid unnecessary work and surely give
   you and us a good deal of inspiration.
 
+## Run checks
+
+Before you open a pull request for a Moov Go repository, run these checks from the root of that repository:
+
+```
+make check
+```
+
+Optional alternatives to fix lint issues or to run the checks without tests:
+
+```
+ONLY_GOLANGCI=yes GOLANGCI_DO_FIX=true make check
+SKIP_TESTS=yes make check
+```
+
+- `make check`: On Linux and macOS, run the linters, build the code, and run the tests with coverage.
+- `ONLY_GOLANGCI=yes`: Run only golangci-lint. This skips the rejected-dependency check, the retracted-module check, betterleaks, govulncheck, the build, the `EXPERIMENTAL` checks, and the tests.
+- `GOLANGCI_DO_FIX=true`: Apply the automatic fixes from golangci-lint. Examine the changed files before you commit them.
+- `SKIP_TESTS=yes`: Run the other checks, but do not run the Go tests or the coverage check.
+
+The `make check` target in Moov Go repositories downloads `lint-project.sh` from the `master` branch of this repository each time it runs. A change to `go/lint-project.sh` applies to those repositories when the change is merged into `master`. In this repository, `make check` runs the local `go/lint-project.sh`.
+
+See the [prerequisites](README.md#prerequisites) for the tools to install and [go/README.md](go/README.md) for all options.
+
 ## Pull Requests
 
 A good quality PR will have the following characteristics:
