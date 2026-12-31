@@ -22,11 +22,19 @@ If you believe you have identified a security vulnerability please responsibly r
 
 #### Prerequisites
 
-To run `lint-project.sh` you need bash, Go, wget, curl, tar, and `sha256sum` or `shasum`. You also need `awk`. Some versions of the script also use `bc` for the coverage check and `/usr/bin/time` for nilaway.
+To run `lint-project.sh` you need bash, Go, wget, curl, tar, awk, and `sha256sum` or `shasum`. The script uses awk to calculate coverage and the bash reserved word `time` for nilaway. It does not need bc or `/usr/bin/time`.
 
-Put `$(go env GOPATH)/bin` on `PATH` so tools installed with `go install` can be found.
+- Go: Use the latest patch release of a supported Go version. govulncheck reports known vulnerabilities in the Go standard library, so an older patch release can cause this check to fail.
+- C compiler: On macOS, install the Xcode Command Line Tools to get a C compiler. On Linux and Windows, the race detector (`-race`) needs a C compiler, such as gcc or clang. Set `DISABLE_GORACE=yes` to disable the race detector. Tests that use cgo also need a C compiler on all platforms, including macOS.
+- Docker: Docker and make are necessary to build the images in `images/` and to run `make test-docker`. Some tests in Moov Go repositories also use Docker.
+- shellcheck: shellcheck is necessary to run `make test-shell` in this repository. `lint-project.sh` does not run shellcheck.
 
-To build the Docker images in `images/`, you need Docker and make.
+`lint-project.sh` finds the tools that it installs with `go install` on `PATH`, in `$(go env GOBIN)`, and in `$(go env GOPATH)/bin`. These directories do not need to be on `PATH` for the script. Add them to `PATH` if you want to run the tools directly.
+
+#### Supported platforms
+
+- Linux and macOS: CI for this repository runs `lint-project.sh` on both platforms. The script detects these platforms automatically.
+- Windows: This platform is not fully supported, and CI for this repository does not run on Windows. Many Moov Go repositories run only `go test ./...` for `make check` on Windows. If you run the script in bash on Windows, set `OS_NAME=windows` because the script does not detect Windows automatically. On Windows, the script skips golangci-lint and sqlvet, skips betterleaks unless `EXPERIMENTAL` enables it, and runs the tests with `-short`.
 
 #### Use lint-project.sh
 
@@ -37,7 +45,7 @@ Makefile example:
 ```
 lint:
 	mkdir -p ./bin
-	wget -O ./bin/lint-project.sh https://raw.githubusercontent.com/moov-io/infra/e457807988da42451ddcb7e564a33891ac7e71e4/go/lint-project.sh
+	wget -O ./bin/lint-project.sh https://raw.githubusercontent.com/moov-io/infra/d0dfca6f503da029f136e4934288fd788f7cb7a5/go/lint-project.sh
 	chmod +x ./bin/lint-project.sh
 	./bin/lint-project.sh
 ```
@@ -56,7 +64,7 @@ jobs:
       - name: Run lint-project.sh
         run: |
           mkdir -p ./bin
-          wget -O ./bin/lint-project.sh https://raw.githubusercontent.com/moov-io/infra/e457807988da42451ddcb7e564a33891ac7e71e4/go/lint-project.sh
+          wget -O ./bin/lint-project.sh https://raw.githubusercontent.com/moov-io/infra/d0dfca6f503da029f136e4934288fd788f7cb7a5/go/lint-project.sh
           chmod +x ./bin/lint-project.sh
           ./bin/lint-project.sh
 ```
@@ -70,6 +78,28 @@ Replace the commit SHA with the commit that you want to use. Environment variabl
 Twitter [@moov](https://twitter.com/moov) | You can follow Moov.io's Twitter feed to get updates on our project(s). You can also tweet us questions or just share blogs or stories.
 [GitHub Issue](https://github.com/moov-io) | If you are able to reproduce a problem please open a GitHub Issue under the specific project that caused the error.
 [moov-io slack](https://slack.moov.io/) | Join our slack channel (`#infra`) to have an interactive discussion about the development of the project.
+
+### Check changes to Moov Go repositories
+
+Run `make check` from the root of a Moov Go repository before you open a pull request:
+
+```
+make check
+```
+
+Optional alternatives to fix lint issues or to run the checks without tests:
+
+```
+ONLY_GOLANGCI=yes GOLANGCI_DO_FIX=true make check
+SKIP_TESTS=yes make check
+```
+
+- `make check`: On Linux and macOS, run the linters, build the code, and run the tests with coverage.
+- `ONLY_GOLANGCI=yes`: Run only golangci-lint. This skips the rejected-dependency check, the retracted-module check, betterleaks, govulncheck, the build, the `EXPERIMENTAL` checks, and the tests.
+- `GOLANGCI_DO_FIX=true`: Apply the automatic fixes from golangci-lint. Examine the changed files before you commit them.
+- `SKIP_TESTS=yes`: Run the other checks, but do not run the Go tests or the coverage check.
+
+The `check` target in Moov Go repositories downloads `lint-project.sh` from the `master` branch of this repository. The examples above show how to pin the URL to a commit. This repository runs its local copy of the script. See [go/README.md](go/README.md) for all options.
 
 ### Contributing
 
