@@ -11,6 +11,56 @@ GOLANGCI_FLAGS="${GOLANGCI_FLAGS:-}"
 # golangci-lint run timeout (for example 7m on slower runners)
 GOLANGCI_TIMEOUT="${GOLANGCI_TIMEOUT:-5m}"
 
+# Temporary paths to remove on exit. Coverage files, profile
+# output (cpu.out, mem.out), and ./bin tools are not tracked.
+# profile_bin_dir is set only from mktemp. Initialize it so an inherited
+# environment value is never passed to rm -rf.
+cleanup_paths=()
+profile_bin_dir=""
+
+# Record a path for exit cleanup only when it does not already exist.
+mark_for_cleanup() {
+    local path="$1"
+    if [[ -e "$path" || -L "$path" ]]; then
+        return 0
+    fi
+    cleanup_paths+=("$path")
+}
+
+# Remove a path early when this run marked it.
+# The exit trap removes anything still marked if the run stops first.
+remove_marked_file() {
+    local path="$1"
+    local existing
+    if [[ ${#cleanup_paths[@]} -eq 0 ]]; then
+        return 0
+    fi
+    for existing in "${cleanup_paths[@]}"; do
+        if [[ "$existing" == "$path" ]]; then
+            rm -f -- "$path"
+            return 0
+        fi
+    done
+    return 0
+}
+
+# Preserve the status of the command that caused the shell to exit.
+cleanup_on_exit() {
+    _cleanup_status=$?
+    set +e
+    if [[ ${#cleanup_paths[@]} -gt 0 ]]; then
+        local path
+        for path in "${cleanup_paths[@]}"; do
+            rm -f -- "$path"
+        done
+    fi
+    if [[ -n "$profile_bin_dir" && -d "$profile_bin_dir" ]]; then
+        rm -rf -- "$profile_bin_dir"
+    fi
+    exit "$_cleanup_status"
+}
+trap cleanup_on_exit EXIT
+
 # Set these to any non-blank value to disable the linter
 disable_golangci=""
 if [[ "$SKIP_GOLANGCI" != "" ]];
@@ -291,10 +341,19 @@ fi
 if [[ "$run_sqlvet" == "true" ]]; then
     # Download only on linux or macOS
     if [[ "$OS_NAME" != "windows" ]]; then
+        # Track the archive and extracted binary before they are created.
+        # ./bin/sqlvet is a tool and is not removed. The script always removes
+        # sqlvet.tar.gz because it overwrites that archive.
+        if [[ "$OS_NAME" == "linux" || "$OS_NAME" == "osx" ]]; then
+            cleanup_paths+=(sqlvet.tar.gz)
+        fi
         if [[ "$OS_NAME" == "linux" ]]; then wget -q -O sqlvet.tar.gz https://github.com/houqp/sqlvet/releases/download/"$sqlvet_version"/sqlvet-"$sqlvet_version"-linux-amd64.tar.gz; fi
         if [[ "$OS_NAME" == "osx" ]]; then wget -q -O sqlvet.tar.gz https://github.com/houqp/sqlvet/releases/download/"$sqlvet_version"/sqlvet-"$sqlvet_version"-darwin-amd64.tar.gz; fi
+        mark_for_cleanup sqlvet
         tar xf sqlvet.tar.gz sqlvet
         mv sqlvet ./bin/sqlvet
+        remove_marked_file sqlvet.tar.gz
+        remove_marked_file sqlvet
 
         echo "sqlvet version: "$(./bin/sqlvet --version)
         ./bin/sqlvet .
@@ -484,6 +543,9 @@ if [[ "$OS_NAME" != "windows" ]]; then
         # Create config file in the project directory so golangci-lint v2
         # resolves file paths relative to the project root, not the config location.
         configFilepath=".golangci-lint-generated.yml"
+        # The script overwrites this config and removes it on exit,
+        # including after a failed run.
+        cleanup_paths+=("$configFilepath")
 
         cat <<EOF > "$configFilepath"
 version: "2"
@@ -593,8 +655,9 @@ EOF
 
         ./bin/golangci-lint $GOLANGCI_FLAGS run --config="$configFilepath" $GOLANGCI_FIX_FLAG $GOLANGCI_ENABLE_FLAG $GOLANGCI_DISABLE_FLAG --verbose --timeout="$GOLANGCI_TIMEOUT" $GOLANGCI_TAGS
 
-        # Cleanup generated config
-        rm -f "$configFilepath"
+        # Remove the generated config.
+        # The EXIT trap covers a failed run.
+        remove_marked_file "$configFilepath"
         fi
 
         echo "FINISHED golangci-lint checks"
@@ -667,6 +730,16 @@ if [[ "$OS_NAME" != "windows" ]]; then
         if [[ "$PROFILE_GOTEST" == "yes" ]]; then
             echo "Running $GOTEST on $OS_NAME package by package and extra flags: $GOTEST_FLAGS"
 
+            # CPU and memory profiles make go test keep the test binary.
+            # Compile it into a temp directory with -o so a *.test file that
+            # was already in the module is not replaced or deleted.
+            profile_bin_dir=$(mktemp -d)
+            if [[ -z "$profile_bin_dir" || ! -d "$profile_bin_dir" ]]; then
+                echo "ERROR: could not create a temp directory for profile test binaries"
+                exit 1
+            fi
+            profile_bin_index=0
+
             for pkg in "${GOPKGS[@]}"
             do
                 # fixup the sub-package for writing cpu/mem profile
@@ -676,7 +749,11 @@ if [[ "$OS_NAME" != "windows" ]]; then
                     dir="."
                 fi
 
+                profile_bin_index=$((profile_bin_index + 1))
+                profile_test_bin="${profile_bin_dir}/pkg${profile_bin_index}.test"
+
                 $GOTEST $GOTAGS "$pkg" "$GORACE" \
+                   -o "$profile_test_bin" \
                    -covermode=atomic \
                    -coverprofile="$dir"/coverage.txt \
                    -test.cpuprofile="$dir"/cpu.out \
