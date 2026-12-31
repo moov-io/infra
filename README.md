@@ -37,7 +37,7 @@ Makefile example:
 ```
 lint:
 	mkdir -p ./bin
-	wget -O ./bin/lint-project.sh https://raw.githubusercontent.com/moov-io/infra/e457807988da42451ddcb7e564a33891ac7e71e4/go/lint-project.sh
+	wget -O ./bin/lint-project.sh https://raw.githubusercontent.com/moov-io/infra/d0dfca6f503da029f136e4934288fd788f7cb7a5/go/lint-project.sh
 	chmod +x ./bin/lint-project.sh
 	./bin/lint-project.sh
 ```
@@ -56,7 +56,7 @@ jobs:
       - name: Run lint-project.sh
         run: |
           mkdir -p ./bin
-          wget -O ./bin/lint-project.sh https://raw.githubusercontent.com/moov-io/infra/e457807988da42451ddcb7e564a33891ac7e71e4/go/lint-project.sh
+          wget -O ./bin/lint-project.sh https://raw.githubusercontent.com/moov-io/infra/d0dfca6f503da029f136e4934288fd788f7cb7a5/go/lint-project.sh
           chmod +x ./bin/lint-project.sh
           ./bin/lint-project.sh
 ```

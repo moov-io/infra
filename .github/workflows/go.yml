@@ -33,6 +33,43 @@ jobs:
       if: runner.os == 'Windows'
       run: choco install -y make mingw
 
+    - name: Check documented lint-project.sh references
+      shell: bash
+      run: |
+        set -euo pipefail
+        status=0
+        refs=$(git grep -h -o -I -E 'https://raw[.]githubusercontent[.]com/moov-io/infra/[^/[:space:]]+/go/lint-project[.]sh' -- '*.md' | sort -u || true)
+        if [ -z "$refs" ]; then
+          echo "ERROR: no lint-project.sh references found in the documentation"
+          exit 1
+        fi
+        while IFS= read -r url; do
+          ref=$(echo "$url" | cut -d/ -f6)
+          if [ "$ref" = "master" ]; then
+            echo "OK: $url"
+            continue
+          fi
+          if ! echo "$ref" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "ERROR: $url must use master or a full commit SHA"
+            status=1
+            continue
+          fi
+          if ! git cat-file -e "$ref" 2>/dev/null; then
+            if ! git fetch --no-tags --depth=1 origin "$ref"; then
+              echo "ERROR: cannot fetch $ref for $url"
+              status=1
+              continue
+            fi
+          fi
+          if git show "$ref:go/lint-project.sh" | cmp -s - go/lint-project.sh; then
+            echo "OK: $url"
+          else
+            echo "ERROR: $url differs from the current go/lint-project.sh. Update the documentation links to master or to a commit that contains the current script."
+            status=1
+          fi
+        done <<< "$refs"
+        exit "$status"
+
     - name: Check
       run: make check
       env:
